@@ -18,18 +18,26 @@ function loadJsonFile(filename){
 
 function parseDateString(dtStr){
   if (!dtStr) return null;
-  let s = dtStr.trim();
+  let s = String(dtStr).trim();
   s = s.replace(/\//g, '-');
-  if (s.indexOf('T') === -1 && s.indexOf(' ') !== -1) {
-    s = s.replace(' ', 'T');
+  s = s.replace(' ', 'T');
+
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:T(.*))?$/);
+  if (m) {
+    const Y = m[1];
+    const MM = String(m[2]).padStart(2, '0');
+    const DD = String(m[3]).padStart(2, '0');
+    const rest = m[4] || '00:00:00';
+    const iso = `${Y}-${MM}-${DD}T${rest}`;
+    const d = new Date(iso);
+    if (!isNaN(d.getTime())) return d;
   }
-  const d = new Date(s);
-  if (isNaN(d.getTime())) {
-    const parsed = Date.parse(s);
-    if (isNaN(parsed)) return null;
-    return new Date(parsed);
-  }
-  return d;
+
+  const d2 = new Date(s);
+  if (!isNaN(d2.getTime())) return d2;
+  const parsed = Date.parse(s);
+  if (isNaN(parsed)) return null;
+  return new Date(parsed);
 }
 
 function cloneDate(d){ return new Date(d.getTime()); }
@@ -228,6 +236,13 @@ function main(){
       source: 'MANUAL'
     })
   );
+
+  function minIso(arr){
+    if (!arr || !arr.length) return null;
+    return new Date(Math.min(...arr.map(x=>x.start.getTime()))).toISOString();
+  }
+  console.error('DEBUG: processedAuto count=', processedAuto.length, 'earliest=', minIso(processedAuto));
+  console.error('DEBUG: processedManual count=', processedManual.length, 'earliest=', minIso(processedManual));
 
   const merged = buildMergedTimeline(processedAuto, processedManual);
   const aggregated = aggregateDowntime(merged);
