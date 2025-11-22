@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const STATUS_FILE = 'status.json';             
-const MANUAL_FILE = 'status_manual.json';     
+const STATUS_FILE = 'status.json';
+const MANUAL_FILE = 'manual_status.json';
 
 function loadJsonFile(filename){
   try {
@@ -45,25 +45,31 @@ function startOfNextDay(d){
 }
 
 function splitAcrossMidnight(record){
-  const { start_time, end_time, equipment_id, status, reason } = record;
+  const { start_time, end_time, equipment_id, status, reason, source } = record;
+
   const s = parseDateString(start_time);
   const e = parseDateString(end_time);
-  if (!s || !e || e.getTime() <= s.getTime()) return []; 
+  if (!s || !e || e.getTime() <= s.getTime()) return [];
 
   const out = [];
   let curStart = new Date(s);
+
   while (curStart < e){
-    const midnight = startOfNextDay(curStart); 
+    const midnight = startOfNextDay(curStart);
     const curEnd = e < midnight ? new Date(e) : new Date(midnight);
+
     out.push({
       equipment_id,
       status,
       reason: reason || null,
+      source,            
       start: new Date(curStart),
       end: new Date(curEnd)
     });
-    curStart = curEnd; 
+
+    curStart = curEnd;
   }
+
   return out;
 }
 
@@ -87,7 +93,7 @@ function buildMergedTimeline(autoIntervals, manualIntervals){
     const k = keyEquipDate(equip, date);
     if (!byEquipDate.has(k)) byEquipDate.set(k, { auto: [], manual: []});
     const bucket = byEquipDate.get(k);
-    if (manualIntervals.includes(r)) {
+    if ((r.source || '').toUpperCase() === 'MANUAL') {
       bucket.manual.push(r);
     } else {
       bucket.auto.push(r);
@@ -185,7 +191,7 @@ function formatAndPrint(aggregatedMap){
       Equipment: equip,
       Date: date,
       Reason: reason,
-      'Total Occurence (Hours)': (totalMs / MS_TO_HOURS).toFixed(2)
+      'Total Occurrence (Hours)': (totalMs / MS_TO_HOURS).toFixed(2)
     });
   }
   console.log('--- Downtime Aggregation Report ---');
@@ -201,21 +207,27 @@ function main(){
     return;
   }
 
-  const processedAuto = autoRaw.flatMap(r => splitAcrossMidnight({
-    start_time: r.start_time,
-    end_time: r.end_time,
-    equipment_id: r.equipment_id,
-    status: r.status,
-    reason: r.reason || null
-  }));
+  const processedAuto = autoRaw.flatMap(r => 
+    splitAcrossMidnight({
+      start_time: r.start_time,
+      end_time: r.end_time,
+      equipment_id: r.equipment_id,
+      status: r.status,
+      reason: r.reason || null,
+      source: 'AUTO'
+    })
+  );
 
-  const processedManual = manualRaw.flatMap(r => splitAcrossMidnight({
-    start_time: r.start_time,
-    end_time: r.end_time,
-    equipment_id: r.equipment_id,
-    status: r.status,
-    reason: r.reason || null
-  }));
+  const processedManual = manualRaw.flatMap(r => 
+    splitAcrossMidnight({
+      start_time: r.start_time,
+      end_time: r.end_time,
+      equipment_id: r.equipment_id,
+      status: r.status,
+      reason: r.reason || null,
+      source: 'MANUAL'
+    })
+  );
 
   const merged = buildMergedTimeline(processedAuto, processedManual);
   const aggregated = aggregateDowntime(merged);
