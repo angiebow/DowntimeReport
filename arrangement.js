@@ -71,11 +71,36 @@ class UnionFind {
 
 const allTeamIds = Array.from(teamsById.keys());
 const uf = new UnionFind(allTeamIds);
+
+const parsedMustTogether = [];
 if (Array.isArray(rules.must_together)) {
-  for (const group of rules.must_together){
-    for (let i = 1; i < group.length; i++){
-      uf.union(String(group[0]), String(group[i]));
+  for (const group of rules.must_together) {
+    if (Array.isArray(group)) parsedMustTogether.push(group.map(String));
+    else if (group && Array.isArray(group.teams)) parsedMustTogether.push(group.teams.map(String));
+  }
+}
+
+if (Array.isArray(rules.team_need_work_together)) {
+  for (const item of rules.team_need_work_together) {
+    if (!item) continue;
+    if (Array.isArray(item)) parsedMustTogether.push(item.map(String));
+    else if (Array.isArray(item.teams)) parsedMustTogether.push(item.teams.map(String));
+  }
+}
+
+for (const group of parsedMustTogether) {
+  if (!Array.isArray(group) || group.length === 0) continue;
+  const validMembers = [];
+  for (const t of group) {
+    const name = String(t);
+    if (!teamsById.has(name)) {
+      console.error(`Warning: must-together group references unknown team '${name}'. Ignoring that member.`);
+    } else {
+      validMembers.push(name);
     }
+  }
+  for (let i = 1; i < validMembers.length; i++){
+    uf.union(String(validMembers[0]), String(validMembers[i]));
   }
 }
 
