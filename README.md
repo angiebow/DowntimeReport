@@ -93,3 +93,9 @@ node arrangement.js
 ```bash
 node oee.js
 ```
+
+### Local Rest API
+**Run**
+```bash
+node server.js
+```
