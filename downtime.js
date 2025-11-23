@@ -271,3 +271,54 @@ function main(){
 }
 
 main();
+
+function run() {
+  const autoRaw = loadJsonFile(STATUS_FILE);
+  const manualRaw = loadJsonFile(MANUAL_FILE);
+
+  if (!autoRaw.length && !manualRaw.length){
+    throw new Error("Both input files empty or missing.");
+  }
+
+  const processedAuto = autoRaw.flatMap(r => 
+    splitAcrossMidnight({
+      start_time: r.start_time,
+      end_time: r.end_time,
+      equipment_id: r.equipment_id,
+      status: r.status,
+      reason: r.reason || null,
+      source: 'AUTO'
+    })
+  );
+
+  const processedManual = manualRaw.flatMap(r => 
+    splitAcrossMidnight({
+      start_time: r.start_time,
+      end_time: r.end_time,
+      equipment_id: r.equipment_id,
+      status: r.status,
+      reason: r.reason || null,
+      source: 'MANUAL'
+    })
+  );
+
+  const merged = buildMergedTimeline(processedAuto, processedManual);
+  const aggregated = aggregateDowntime(merged);
+
+  const result = [];
+  const MS_TO_HOURS = 1000 * 60 * 60;
+
+  for (const [key, totalMs] of aggregated.entries()){
+    const [equip, date, reason] = key.split('|');
+    result.push({
+      Equipment: equip,
+      Date: date,
+      Reason: reason,
+      TotalHours: (totalMs / MS_TO_HOURS).toFixed(2)
+    });
+  }
+
+  return result;
+}
+
+module.exports = { run };
