@@ -133,6 +133,8 @@ function buildMergedTimeline(autoIntervals, manualIntervals){
       const segStart = sortedPoints[i];
       const segEnd = sortedPoints[i+1];
       if (segEnd.getTime() <= segStart.getTime()) continue;
+
+      // Prefer manual intervals only when they fully cover this slice (manual must cover the slice)
       const coveringManual = buckets.manual.filter(r => r.start.getTime() <= segStart.getTime() && r.end.getTime() >= segEnd.getTime());
       let chosen = null;
       if (coveringManual.length > 0){
@@ -151,6 +153,7 @@ function buildMergedTimeline(autoIntervals, manualIntervals){
         continue;
       }
 
+      // Otherwise, use any auto interval that fully covers this slice
       const coveringAuto = buckets.auto.filter(r => r.start.getTime() <= segStart.getTime() && r.end.getTime() >= segEnd.getTime());
       if (coveringAuto.length > 0){
         chosen = coveringAuto.reduce((acc, cur) => {
@@ -174,10 +177,9 @@ function buildMergedTimeline(autoIntervals, manualIntervals){
 
 function aggregateDowntime(mergedTimeline){
   const downtimeSegments = mergedTimeline.filter(s => String(s.status).toLowerCase() === 'down');
-
   const map = new Map();
   for (const seg of downtimeSegments){
-    const date = seg.start.toISOString().split('T')[0]; 
+    const date = seg.start.toISOString().split('T')[0];
     const equip = seg.equipment_id;
     const reason = seg.source === 'MANUAL' && seg.reason ? seg.reason : 'Status Down';
     const key = `${equip}|${date}|${reason}`;
@@ -185,7 +187,11 @@ function aggregateDowntime(mergedTimeline){
     const durMs = seg.end.getTime() - seg.start.getTime();
     if (durMs <= 0) continue;
 
-    map.set(key, (map.get(key) || 0) + durMs);
+    const existing = map.get(key) || { totalMs: 0, minStart: seg.start, maxEnd: seg.end };
+    existing.totalMs += durMs;
+    if (seg.start.getTime() < existing.minStart.getTime()) existing.minStart = seg.start;
+    if (seg.end.getTime() > existing.maxEnd.getTime()) existing.maxEnd = seg.end;
+    map.set(key, existing);
   }
   return map;
 }
@@ -193,15 +199,30 @@ function aggregateDowntime(mergedTimeline){
 function formatAndPrint(aggregatedMap){
   const rows = [];
   const MS_TO_HOURS = 1000 * 60 * 60;
-  for (const [key, totalMs] of aggregatedMap.entries()){
+  for (const [key, data] of aggregatedMap.entries()){
     const [equip, date, reason] = key.split('|');
     rows.push({
       Equipment: equip,
       Date: date,
       Reason: reason,
-      'Total Occurrence (Hours)': (totalMs / MS_TO_HOURS).toFixed(2)
+      Start: data.minStart.toISOString(),
+      End: data.maxEnd.toISOString(),
+      'Total Occurrence (Hours)': (data.totalMs / MS_TO_HOURS).toFixed(2)
     });
   }
+  // Ensure deterministic chronological ordering: Equipment -> Date -> Start
+  rows.sort((a, b) => {
+    const an = Number(a.Equipment);
+    const bn = Number(b.Equipment);
+    if (!isNaN(an) && !isNaN(bn) && an !== bn) return an - bn;
+    if (a.Equipment < b.Equipment) return -1;
+    if (a.Equipment > b.Equipment) return 1;
+    if (a.Date < b.Date) return -1;
+    if (a.Date > b.Date) return 1;
+    if (a.Start < b.Start) return -1;
+    if (a.Start > b.Start) return 1;
+    return 0;
+  });
   console.log('--- Downtime Aggregation Report ---');
   console.table(rows);
 }
