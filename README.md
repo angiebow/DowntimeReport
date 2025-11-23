@@ -1,6 +1,9 @@
 ### Prerequisites
 
-- Node.js 14+ installed (check with `node -v`).
+- Clone this private repository once added as collaborator https://github.com/angiebow/Downtime-Report.git
+- Or unzip this folder
+- Node.js 14+ installed (check with `node -v`)
+- Install node express to run the output on local REST API
 
 ---
 
