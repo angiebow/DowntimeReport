@@ -1,3 +1,5 @@
+DowntimeReport is a Node.js project that analyzes factory equipment data. It has three scripts and a small REST API. downtime.js merges automatic machine status logs (status.json) with manual downtime reasons (manual_status.json). It splits each interval at midnight, lets manual entries override automatic ones where they fully cover a time slice, and totals downtime by equipment, date, and reason. oee.js computes Overall Equipment Effectiveness (availability × performance × quality) per equipment per day, using status.json and production.json. arrangement.js assigns teams to regions with monthly quotas over a 12-month schedule, following fixed-assignment and must-work-together rules from JSON files. server.js is an Express server that exposes the downtime results at /api/downtime on port 3000. 
+
 ### Prerequisites
 
 - Clone this private repository once added as collaborator https://github.com/angiebow/Downtime-Report.git
